@@ -52,10 +52,9 @@ Integration testing using xUnit, FastEndpoints.Testing, and Snapshooter for easy
 * [Snapshooter](https://github.com/SwissLife-OSS/Snapshooter)
 
 ### Static Code Analyzers
-Using .NET source code analysis which is enabled by default, and the following third-party analyzers:
+In addition to .NET source code analysis, which is enabled by default, this project uses the following third-party analyzer:
 
 * [SonarAnalyzer.CSharp](https://github.com/SonarSource/sonar-dotnet)
-* [StyleCop.Analyzers](https://github.com/DotNetAnalyzers/StyleCopAnalyzers)
 
 ### Software Bill Of Materials (SBOM)
 Generating SPDX 2.2 compatible SBOM using [Microsoft SBOM Tool](https://github.com/microsoft/sbom-tool) in GitHub Actions. The SBOM is saved as an artifact, and uploaded to GitHub's dependency submission API.
