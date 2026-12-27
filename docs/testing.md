@@ -67,8 +67,20 @@ In addition to .NET source code analysis, which is enabled by default, this proj
 
 * [SonarAnalyzer.CSharp](https://github.com/SonarSource/sonar-dotnet)
 
+[CodeQL](../.github/workflows/codeql.yml) traces a Release build using the SDK
+selected by [global.json](../global.json) and a locked solution restore. It also
+builds the standalone migration checker because it is outside the solution.
+After changing the build, check C# analysis quality in GitHub's CodeQL tool
+status page even if the workflow passes.
+
 ## Software Bill Of Materials (SBOM)
 GitHub Actions verifies a pinned [Microsoft SBOM Tool](https://github.com/microsoft/sbom-tool)
 download and generates SPDX 2.2 from the published application. Match
 `sbom-<commit SHA>` to `release-<commit SHA>`. Only pushes to main submit
 the manifest to GitHub's dependency graph.
+
+Keep GitHub's automatic NuGet dependency submission enabled alongside the
+release SBOM. It reports project dependencies, including test packages that
+are not shipped with the API. If the managed job warns about cache writes or
+SDK package detection, check that the snapshot was created and that both
+projects appear in the dependency graph.
