@@ -7,6 +7,21 @@ This repository is an example implementation of a .NET Web API deployed to Azure
 Security fixes are applied to the latest version of the `main` branch.
 Older commits and forks are not actively maintained by this project.
 
+## Dependency updates
+
+[Dependabot](.github/dependabot.yml) checks NuGet and GitHub Actions weekly
+for routine updates. Security updates are enabled separately in GitHub and
+do not wait for that schedule.
+
+Only verified Dependabot PRs in the `nuget-security-patches` security group
+with a patch-level update qualify for [automatic squash merge](.github/workflows/dependabot-auto-merge.yml).
+Other updates and Copilot-generated fixes need manual review and merging.
+The workflow does not approve PRs or execute PR code.
+
+Keep auto-merge enabled and require `Validate, test and package API` and
+`Analyze (csharp, manual)` on `main` through a GitHub branch ruleset.
+These repository settings are not copied automatically to forks.
+
 ## Reporting a Vulnerability
 
 Please report suspected security vulnerabilities privately using

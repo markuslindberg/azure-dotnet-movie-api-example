@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      # The auto-merge workflow trusts this group only for security patches.
+      nuget-security-patches:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [patch]
+      nuget-maintenance:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
