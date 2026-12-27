@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Creating a movie",
+    "locale": "en",
+    "output": "create.html",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Client",
+      "sublabel": "Movie editor"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Movies API",
+      "sublabel": "FastEndpoints"
+    },
+    {
+      "id": "cmd",
+      "type": "backend",
+      "label": "MovieCommands",
+      "sublabel": "Resolve input"
+    },
+    {
+      "id": "sql",
+      "type": "database",
+      "label": "Azure SQL",
+      "sublabel": "Movies database"
+    }
+  ],
+  "messages": [
+    {
+      "id": "step1",
+      "from": "client",
+      "to": "api",
+      "label": "POST /movies",
+      "variant": "emphasis",
+      "y": 160
+    },
+    {
+      "id": "step2",
+      "from": "api",
+      "to": "client",
+      "label": "Invalid input: 400",
+      "variant": "return",
+      "y": 196
+    },
+    {
+      "id": "step3",
+      "from": "api",
+      "to": "cmd",
+      "label": "Valid movie",
+      "variant": "emphasis",
+      "y": 232
+    },
+    {
+      "id": "step4",
+      "from": "cmd",
+      "to": "sql",
+      "label": "Look up references",
+      "variant": "emphasis",
+      "y": 268
+    },
+    {
+      "id": "step5",
+      "from": "sql",
+      "to": "cmd",
+      "label": "Genres and people",
+      "variant": "return",
+      "y": 304
+    },
+    {
+      "id": "step6",
+      "from": "cmd",
+      "to": "api",
+      "label": "Bad reference: 400",
+      "variant": "return",
+      "y": 340
+    },
+    {
+      "id": "step7",
+      "from": "api",
+      "to": "client",
+      "label": "400, no write",
+      "variant": "return",
+      "y": 376
+    },
+    {
+      "id": "step8",
+      "from": "cmd",
+      "to": "sql",
+      "label": "Valid: save graph",
+      "variant": "emphasis",
+      "y": 412
+    },
+    {
+      "id": "step9",
+      "from": "sql",
+      "to": "cmd",
+      "label": "Commit + version",
+      "variant": "return",
+      "y": 448
+    },
+    {
+      "id": "step10",
+      "from": "cmd",
+      "to": "api",
+      "label": "Movie details",
+      "variant": "return",
+      "y": 484
+    },
+    {
+      "id": "step11",
+      "from": "api",
+      "to": "client",
+      "label": "201 + Location + ETag",
+      "variant": "return",
+      "y": 520
+    }
+  ],
+  "activations": [
+    {
+      "participant": "api",
+      "from": 160,
+      "to": 520,
+      "type": "backend"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Production telemetry and paid alerts",
+    "locale": "en",
+    "output": "observability.html",
+    "quality_profile": "showcase"
+  },
+  "stages": [
+    {
+      "label": "Signal"
+    },
+    {
+      "label": "Collection"
+    },
+    {
+      "label": "Destination"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "commands",
+      "type": "backend",
+      "label": "API writes",
+      "sublabel": "After save",
+      "stage": 0
+    },
+    {
+      "id": "otel",
+      "type": "backend",
+      "label": "OpenTelemetry",
+      "sublabel": "Production",
+      "stage": 1
+    },
+    {
+      "id": "ai",
+      "type": "cloud",
+      "label": "App Insights",
+      "sublabel": "Workspace data",
+      "stage": 2
+    },
+    {
+      "id": "platform",
+      "type": "cloud",
+      "label": "App and SQL",
+      "sublabel": "Platform metrics",
+      "stage": 0
+    },
+    {
+      "id": "probe",
+      "type": "external",
+      "label": "Public probe",
+      "sublabel": "Expects 401",
+      "stage": 0
+    },
+    {
+      "id": "rules",
+      "type": "cloud",
+      "label": "Alert rules",
+      "sublabel": "Paid targets",
+      "stage": 1
+    },
+    {
+      "id": "team",
+      "type": "external",
+      "label": "On-call",
+      "sublabel": "Action group",
+      "stage": 2
+    }
+  ],
+  "flows": [
+    {
+      "id": "step1",
+      "from": "commands",
+      "to": "otel",
+      "label": "movies.commits",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step2",
+      "from": "otel",
+      "to": "ai",
+      "label": "Metrics",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step3",
+      "from": "platform",
+      "to": "rules",
+      "label": "5xx, time, CPU",
+      "variant": "default"
+    },
+    {
+      "id": "step4",
+      "from": "probe",
+      "to": "rules",
+      "label": "Failed sites",
+      "variant": "default"
+    },
+    {
+      "id": "step5",
+      "from": "rules",
+      "to": "team",
+      "label": "Breach: email",
+      "variant": "default"
+    }
+  ]
+}

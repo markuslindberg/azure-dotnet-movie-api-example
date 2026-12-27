@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Movies API on Azure",
+    "locale": "en",
+    "output": "azure-architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Client",
+      "sublabel": "Movie editor"
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "Easy Auth",
+      "sublabel": "Entra ID tokens"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Movies API",
+      "sublabel": "FastEndpoints"
+    },
+    {
+      "id": "sql",
+      "type": "database",
+      "label": "Azure SQL",
+      "sublabel": "Movies database"
+    },
+    {
+      "id": "insights",
+      "type": "cloud",
+      "label": "App Insights",
+      "sublabel": "Azure Monitor"
+    },
+    {
+      "id": "logs",
+      "type": "database",
+      "label": "Log Analytics",
+      "sublabel": "Workspace"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Windows App Service",
+      "wraps": [
+        "gate",
+        "api"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "step1",
+      "from": "client",
+      "to": "gate",
+      "label": "HTTPS + token",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step2",
+      "from": "gate",
+      "to": "client",
+      "label": "Invalid: 401",
+      "variant": "security"
+    },
+    {
+      "id": "step3",
+      "from": "gate",
+      "to": "api",
+      "label": "Principal",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step4",
+      "from": "api",
+      "to": "sql",
+      "label": "Managed identity",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step5",
+      "from": "api",
+      "to": "insights",
+      "label": "Production telemetry",
+      "variant": "default"
+    },
+    {
+      "id": "step6",
+      "from": "insights",
+      "to": "logs",
+      "label": "Workspace data",
+      "variant": "default"
+    }
+  ]
+}

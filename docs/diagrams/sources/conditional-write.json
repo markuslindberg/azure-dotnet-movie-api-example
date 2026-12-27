@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Two editors, one version",
+    "locale": "en",
+    "output": "conditional-write.html",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "first",
+      "type": "external",
+      "label": "Editor A",
+      "sublabel": "First writer"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Movies API",
+      "sublabel": "FastEndpoints"
+    },
+    {
+      "id": "sql",
+      "type": "database",
+      "label": "Azure SQL",
+      "sublabel": "Movies database"
+    },
+    {
+      "id": "second",
+      "type": "external",
+      "label": "Editor B",
+      "sublabel": "Same ETag"
+    }
+  ],
+  "messages": [
+    {
+      "id": "step1",
+      "from": "first",
+      "to": "api",
+      "label": "PUT with tag A",
+      "variant": "emphasis",
+      "y": 160
+    },
+    {
+      "id": "step2",
+      "from": "second",
+      "to": "api",
+      "label": "PUT with tag A",
+      "variant": "emphasis",
+      "y": 196
+    },
+    {
+      "id": "step3",
+      "from": "api",
+      "to": "sql",
+      "label": "Both load version A",
+      "variant": "emphasis",
+      "y": 232
+    },
+    {
+      "id": "step4",
+      "from": "api",
+      "to": "sql",
+      "label": "First save: match A",
+      "variant": "emphasis",
+      "y": 268
+    },
+    {
+      "id": "step5",
+      "from": "sql",
+      "to": "api",
+      "label": "Commit version B",
+      "variant": "return",
+      "y": 304
+    },
+    {
+      "id": "step6",
+      "from": "api",
+      "to": "first",
+      "label": "200 + tag B",
+      "variant": "return",
+      "y": 340
+    },
+    {
+      "id": "step7",
+      "from": "api",
+      "to": "sql",
+      "label": "Second save: match A",
+      "variant": "emphasis",
+      "y": 376
+    },
+    {
+      "id": "step8",
+      "from": "sql",
+      "to": "api",
+      "label": "No match: rollback",
+      "variant": "return",
+      "y": 412
+    },
+    {
+      "id": "step9",
+      "from": "api",
+      "to": "second",
+      "label": "412: reload and reconcile",
+      "variant": "return",
+      "y": 448
+    }
+  ],
+  "activations": [
+    {
+      "participant": "api",
+      "from": 160,
+      "to": 448,
+      "type": "backend"
+    }
+  ]
+}

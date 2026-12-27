@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Hosted movie requests",
+    "locale": "en",
+    "output": "access.html",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Client",
+      "sublabel": "Movie editor"
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "Easy Auth",
+      "sublabel": "Entra ID tokens"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Movies API",
+      "sublabel": "FastEndpoints"
+    },
+    {
+      "id": "sql",
+      "type": "database",
+      "label": "Azure SQL",
+      "sublabel": "Movies database"
+    }
+  ],
+  "messages": [
+    {
+      "id": "step1",
+      "from": "client",
+      "to": "gate",
+      "label": "HTTPS + bearer token",
+      "variant": "emphasis",
+      "y": 160
+    },
+    {
+      "id": "step2",
+      "from": "gate",
+      "to": "client",
+      "label": "Unauthenticated: 401",
+      "variant": "return",
+      "y": 196
+    },
+    {
+      "id": "step3",
+      "from": "gate",
+      "to": "api",
+      "label": "Valid: pass principal",
+      "variant": "emphasis",
+      "y": 232
+    },
+    {
+      "id": "step4",
+      "from": "api",
+      "to": "client",
+      "label": "Missing role: 403",
+      "variant": "return",
+      "y": 268
+    },
+    {
+      "id": "step5",
+      "from": "api",
+      "to": "client",
+      "label": "Over quota: 429",
+      "variant": "return",
+      "y": 304
+    },
+    {
+      "id": "step6",
+      "from": "api",
+      "to": "sql",
+      "label": "Allowed GET: read movie",
+      "variant": "emphasis",
+      "y": 340
+    },
+    {
+      "id": "step7",
+      "from": "sql",
+      "to": "api",
+      "label": "Details and version",
+      "variant": "return",
+      "y": 376
+    },
+    {
+      "id": "step8",
+      "from": "api",
+      "to": "client",
+      "label": "200 + ETag",
+      "variant": "return",
+      "y": 412
+    }
+  ],
+  "activations": [
+    {
+      "participant": "api",
+      "from": 160,
+      "to": 412,
+      "type": "backend"
+    }
+  ]
+}

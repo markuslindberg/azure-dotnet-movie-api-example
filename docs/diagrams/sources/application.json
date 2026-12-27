@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Inside one API process",
+    "locale": "en",
+    "output": "application.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "http",
+      "type": "external",
+      "label": "HTTP request",
+      "sublabel": "Authorized caller"
+    },
+    {
+      "id": "route",
+      "type": "backend",
+      "label": "Endpoint",
+      "sublabel": "Bind and validate"
+    },
+    {
+      "id": "read",
+      "type": "backend",
+      "label": "MovieQueries",
+      "sublabel": "Project results"
+    },
+    {
+      "id": "write",
+      "type": "backend",
+      "label": "MovieCommands",
+      "sublabel": "Resolve links"
+    },
+    {
+      "id": "ef",
+      "type": "backend",
+      "label": "MoviesDbContext",
+      "sublabel": "Scoped EF Core"
+    },
+    {
+      "id": "sql",
+      "type": "database",
+      "label": "Azure SQL",
+      "sublabel": "Movies database"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "ASP.NET Core",
+      "wraps": [
+        "route",
+        "read",
+        "write",
+        "ef"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "step1",
+      "from": "http",
+      "to": "route",
+      "label": "Route",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step2",
+      "from": "route",
+      "to": "http",
+      "label": "Invalid: 400",
+      "variant": "default"
+    },
+    {
+      "id": "step3",
+      "from": "route",
+      "to": "read",
+      "label": "GET",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step4",
+      "from": "route",
+      "to": "write",
+      "label": "Write",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step5",
+      "from": "read",
+      "to": "ef",
+      "label": "No tracking",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step6",
+      "from": "write",
+      "to": "ef",
+      "label": "Save changes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step7",
+      "from": "ef",
+      "to": "sql",
+      "label": "SQL commands",
+      "variant": "emphasis"
+    }
+  ]
+}

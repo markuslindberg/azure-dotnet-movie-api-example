@@ -1,0 +1,126 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Promoting one release artifact",
+    "locale": "en",
+    "output": "release.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "ci",
+      "label": "GitHub Actions"
+    },
+    {
+      "id": "azure",
+      "label": "Azure"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "build",
+      "type": "backend",
+      "label": "Main build",
+      "sublabel": "Test and package",
+      "lane": "ci"
+    },
+    {
+      "id": "choose",
+      "type": "security",
+      "label": "Eligible?",
+      "sublabel": "ID and billing",
+      "lane": "ci"
+    },
+    {
+      "id": "stop",
+      "type": "security",
+      "label": "Stop",
+      "sublabel": "No provisioning",
+      "lane": "ci"
+    },
+    {
+      "id": "infra",
+      "type": "cloud",
+      "label": "Provision",
+      "sublabel": "Bicep",
+      "lane": "azure"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Migrate",
+      "sublabel": "Grant access",
+      "lane": "azure"
+    },
+    {
+      "id": "web",
+      "type": "cloud",
+      "label": "Deploy ZIP",
+      "sublabel": "App Service",
+      "lane": "azure"
+    },
+    {
+      "id": "smoke",
+      "type": "backend",
+      "label": "Smoke tests",
+      "sublabel": "401 then 200",
+      "lane": "ci"
+    }
+  ],
+  "edges": [
+    {
+      "id": "step1",
+      "from": "build",
+      "to": "choose",
+      "label": "Dispatch",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step2",
+      "from": "choose",
+      "to": "stop",
+      "label": "No",
+      "variant": "default"
+    },
+    {
+      "id": "step3",
+      "from": "choose",
+      "to": "infra",
+      "label": "Approved",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step4",
+      "from": "infra",
+      "to": "db",
+      "label": "Release approval",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step5",
+      "from": "db",
+      "to": "web",
+      "label": "Success",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step6",
+      "from": "web",
+      "to": "smoke",
+      "label": "Check health",
+      "variant": "emphasis"
+    }
+  ],
+  "mainPath": [
+    "build",
+    "choose",
+    "infra",
+    "db",
+    "web",
+    "smoke"
+  ]
+}

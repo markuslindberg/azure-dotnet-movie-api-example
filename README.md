@@ -1,60 +1,45 @@
 # Movies API
 
-Movies API example using .NET 10 and [FastEndpoints](https://fast-endpoints.com/).
+Movies API example using .NET 10, [FastEndpoints](https://fast-endpoints.com/), EF Core and Azure SQL Database.
 
 [![Main Workflow](https://github.com/markuslindberg/azure-dotnet-movie-api-example/actions/workflows/pipeline.yml/badge.svg)](https://github.com/markuslindberg/azure-dotnet-movie-api-example/actions/workflows/pipeline.yml)
 [![CodeQL](https://github.com/markuslindberg/azure-dotnet-movie-api-example/actions/workflows/codeql.yml/badge.svg)](https://github.com/markuslindberg/azure-dotnet-movie-api-example/actions/workflows/codeql.yml)
-[![License](https://img.shields.io/github/license/markuslindberg/azure-dotnet-movie-api-example.svg)](LICENSE)
+[![License](https://img.shields.io/github/license/markuslindberg/azure-dotnet-movie-api-example.svg)](LICENSE.md)
 
-## Endpoints
+**[Architecture](ARCHITECTURE.md) · [Local setup](docs/development.md) · [HTTP reference](docs/api-contracts.md) · [Deploy to Azure](docs/deployment.md)**
 
-List of REST endpoints:
+What happens when two editors change the same movie? This example uses a
+single SQL version to protect the title, genres, directors and credits together.
+The first edit wins; the second client gets `412` and can reconcile its changes.
 
-| Paths | Method | Description|
-| :---  | :---   | :---       |
-|/movies|GET|Get all movies|
-|/movies|POST|Create a movie|
-|/movies/{movieId}|GET|Get a movie|
-|/movies/{movieId}|PUT|Update a movie|
-|/movies/{movieId}|DELETE|Delete a movie|
-|/movies/{movieId}/characters|GET|Get movie characters|
-|/movies/{movieId}/directors|GET|Get movie directors|
+[![App Service authenticates callers, the API accesses Azure SQL using managed identity and exports Production telemetry to Application Insights.](docs/diagrams/azure-architecture.svg)](docs/diagrams/azure-architecture.svg)
 
-## Single Table Data Model
+*Hosted topology.* Locally the .NET process talks to a SQL container. You don't need an Azure subscription to try the API.
 
-The domain objects (MOVIE, CHARACTER, DIRECTOR) in this example are stored in a single table:
+## Quick start
 
-| Partition Key | Row Key       | Attributes | | | | | |
-| :---          | :---          | :---       | :--- | :--- | :--- | :--- | :--- |
-| MOVIE_1 | MOVIE_1 | <b>Title</b><br>Little Big Adventure | <b>Category</b><br>Adventure | <b>Year</b><br>2024 | <b>Runtime</b><br>120 | <b>Rating</b><br>7.5 | <b>MovieId</b><br>1 |
-| MOVIE_1 | CHARACTER_1 | <b>Name</b><br>Markus Lindberg | <b>Played By</b><br>Markus Lindberg | <b>Role</b><br>Protagonist | | | <b>CharacterId</b><br>1 |
-| MOVIE_1 | CHARACTER_2 | <b>Name</b><br>Markus Lindberg | <b>Played By</b><br>Markus Lindberg | <b>Role</b><br>Antagonist | | | <b>CharacterId</b><br>2 |
-| MOVIE_1 | DIRECTOR_1 | <b>Name</b><br>Markus Lindberg | | | | | <b>DirectorId</b><br>1 |
-| CATEGORY_Adventure | 2024_1 | <b>Title</b><br>Little Big Adventure | <b>Category</b><br>Adventure | <b>Year</b><br>2024 | <b>Runtime</b><br>120 | <b>Rating</b><br>7.5 | <b>MovieId</b><br>1 |
+1. Install the .NET 10 SDK and Docker. Follow the [database setup](docs/development.md) to create `Movies`, apply the schema and set `ConnectionStrings__Movies`.
+2. Run `dotnet run --project src/MoviesApi --launch-profile http` from the repository root.
+3. Open [Swagger](http://localhost:5291/swagger) or try a request:
 
-| Access Patterns                   | Filter Expression |
-| :---                              | :--- |
-| Get movie                         | pk eq {movieId} and RowKey eq {movieId} |
-| Get characters for a given movie  | pk eq {movieId} and RowKey gt 'CHARACTER#' and RowKey lt 'CHARACTER#~' |
-| Get directors for a given movie   | pk eq {movieId} and RowKey gt 'DIRECTOR#' and RowKey lt 'DIRECTOR#~' |
-| Get movies for a given category and year range | pk eq {category} and RowKey ge {yearMin} and RowKey le {yearMax} |
+```sh
+curl -i 'http://localhost:5291/movies?pageSize=5'
+```
 
-## Observability
-OpenTelemetry-based data collection with Azure Monitor and Application Insights.
+A fresh database returns an empty `items` array. [Create and edit your first movie](docs/api-contracts.md#create-read-and-replace) to see the ETag change.
 
-## Quality
+> [!WARNING]
+> Keep local Development on loopback. It grants write access without credentials.
+> In Azure, keep Easy Auth on every ingress path. The application does not validate bearer tokens itself.
 
-### Testing
-Integration testing using xUnit, FastEndpoints.Testing, and Snapshooter for easy snapshot assertion.
+## Explore the example
 
-* [xUnit](https://xunit.net/)
-* [FastEndpoints.Testing](https://fast-endpoints.com/docs/integration-unit-testing#integration-testing)
-* [Snapshooter](https://github.com/SwissLife-OSS/Snapshooter)
-
-### Static Code Analyzers
-In addition to .NET source code analysis, which is enabled by default, this project uses the following third-party analyzer:
-
-* [SonarAnalyzer.CSharp](https://github.com/SonarSource/sonar-dotnet)
-
-### Software Bill Of Materials (SBOM)
-Generating SPDX 2.2 compatible SBOM using [Microsoft SBOM Tool](https://github.com/microsoft/sbom-tool) in GitHub Actions. The SBOM is saved as an artifact, and uploaded to GitHub's dependency submission API.
+| I want to... | Start here |
+| --- | --- |
+| See how the pieces fit | [Architecture overview](ARCHITECTURE.md) or [offline tour](docs/tour.html) (download and open locally) |
+| List, create, read, replace or delete movies | [Endpoints, related collections and errors](docs/api-contracts.md) |
+| Understand filtering and concurrent edits | [Request flows](docs/core-flows.md) and [database schema](docs/data-model.md) |
+| Configure access or investigate a failure | [Identity and limits](docs/security.md) and [health checks](docs/observability.md) |
+| Verify a change | [Testing, benchmarks and SBOM](docs/testing.md) |
+| Release an artifact | [Delivery model](docs/deployment.md) and [operator instructions](infra/README.md) |
+| Understand the trade-offs | [Architecture decisions](docs/decisions/README.md) |

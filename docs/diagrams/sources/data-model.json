@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Movies and shared records",
+    "locale": "en",
+    "output": "data-model.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "entities": [
+    {
+      "id": "Genres",
+      "label": "Genres",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "Id",
+          "type": "varchar(26)",
+          "key": "pk"
+        },
+        {
+          "name": "Name",
+          "type": "nvarchar(80)"
+        },
+        {
+          "name": "NormalizedName",
+          "type": "nvarchar(80)",
+          "key": "uk"
+        }
+      ]
+    },
+    {
+      "id": "Movies",
+      "label": "Movies",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "Id",
+          "type": "varchar(26)",
+          "key": "pk"
+        },
+        {
+          "name": "Title",
+          "type": "nvarchar(200)"
+        },
+        {
+          "name": "Year",
+          "type": "int"
+        },
+        {
+          "name": "Runtime",
+          "type": "int"
+        },
+        {
+          "name": "Rating",
+          "type": "float"
+        },
+        {
+          "name": "Version",
+          "type": "rowversion"
+        }
+      ]
+    },
+    {
+      "id": "People",
+      "label": "People",
+      "row": 2,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "Id",
+          "type": "varchar(26)",
+          "key": "pk"
+        },
+        {
+          "name": "Name",
+          "type": "nvarchar(150)"
+        }
+      ]
+    },
+    {
+      "id": "MovieGenres",
+      "label": "MovieGenres",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "MovieId",
+          "type": "varchar(26)",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "Movies.Id"
+        },
+        {
+          "name": "GenreId",
+          "type": "varchar(26)",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "Genres.Id"
+        },
+        {
+          "name": "Position",
+          "type": "int"
+        }
+      ]
+    },
+    {
+      "id": "CharacterCredits",
+      "label": "CharacterCredits",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "Id",
+          "type": "varchar(26)",
+          "key": "pk"
+        },
+        {
+          "name": "MovieId",
+          "type": "varchar(26)",
+          "key": "fk",
+          "references": "Movies.Id"
+        },
+        {
+          "name": "Name",
+          "type": "nvarchar(150)"
+        },
+        {
+          "name": "Role",
+          "type": "nvarchar(100)"
+        },
+        {
+          "name": "ActorId",
+          "type": "varchar(26)",
+          "key": "fk",
+          "references": "People.Id"
+        },
+        {
+          "name": "Position",
+          "type": "int"
+        }
+      ]
+    },
+    {
+      "id": "MovieDirectors",
+      "label": "MovieDirectors",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "MovieId",
+          "type": "varchar(26)",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "Movies.Id"
+        },
+        {
+          "name": "PersonId",
+          "type": "varchar(26)",
+          "key": [
+            "pk",
+            "fk"
+          ],
+          "references": "People.Id"
+        },
+        {
+          "name": "Position",
+          "type": "int"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "MovieGenresMovieId",
+      "from": "MovieGenres",
+      "to": "Movies",
+      "label": "MovieId",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "MovieGenresGenreId",
+      "from": "MovieGenres",
+      "to": "Genres",
+      "label": "GenreId",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "CharacterCreditsMovieId",
+      "from": "CharacterCredits",
+      "to": "Movies",
+      "label": "MovieId",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "CharacterCreditsActorId",
+      "from": "CharacterCredits",
+      "to": "People",
+      "label": "ActorId",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "MovieDirectorsMovieId",
+      "from": "MovieDirectors",
+      "to": "Movies",
+      "label": "MovieId",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "MovieDirectorsPersonId",
+      "from": "MovieDirectors",
+      "to": "People",
+      "label": "PersonId",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    }
+  ]
+}

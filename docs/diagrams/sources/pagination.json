@@ -1,0 +1,125 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "One page at a time",
+    "locale": "en",
+    "output": "pagination.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "user",
+      "label": "Client"
+    },
+    {
+      "id": "app",
+      "label": "Movies API"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "request",
+      "type": "external",
+      "label": "List movies",
+      "sublabel": "Filters + cursor",
+      "lane": "user"
+    },
+    {
+      "id": "check",
+      "type": "backend",
+      "label": "Cursor valid?",
+      "sublabel": "Check filters",
+      "lane": "app"
+    },
+    {
+      "id": "bad",
+      "type": "external",
+      "label": "400",
+      "sublabel": "Restart query",
+      "lane": "user"
+    },
+    {
+      "id": "fetch",
+      "type": "database",
+      "label": "Seek by year, ID",
+      "sublabel": "Read size + 1",
+      "lane": "app"
+    },
+    {
+      "id": "more",
+      "type": "backend",
+      "label": "Extra row?",
+      "sublabel": "Check count",
+      "lane": "app"
+    },
+    {
+      "id": "end",
+      "type": "external",
+      "label": "Last page",
+      "sublabel": "No cursor",
+      "lane": "user"
+    },
+    {
+      "id": "next",
+      "type": "external",
+      "label": "More pages",
+      "sublabel": "Use nextCursor",
+      "lane": "user"
+    }
+  ],
+  "edges": [
+    {
+      "id": "step1",
+      "from": "request",
+      "to": "check",
+      "label": "GET",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step2",
+      "from": "check",
+      "to": "bad",
+      "label": "No",
+      "variant": "default"
+    },
+    {
+      "id": "step3",
+      "from": "check",
+      "to": "fetch",
+      "label": "Yes or absent",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step4",
+      "from": "fetch",
+      "to": "more",
+      "label": "Summaries",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step5",
+      "from": "more",
+      "to": "end",
+      "label": "No",
+      "variant": "default"
+    },
+    {
+      "id": "step6",
+      "from": "more",
+      "to": "next",
+      "label": "Yes",
+      "variant": "emphasis"
+    }
+  ],
+  "mainPath": [
+    "request",
+    "check",
+    "fetch",
+    "more",
+    "next"
+  ]
+}
