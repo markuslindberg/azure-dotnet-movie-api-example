@@ -1,6 +1,23 @@
 name: Build and deploy pipeline for Movies API
 
 on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: Release artifact ID from a successful main push
+        type: string
+        required: true
+      target:
+        description: Deployment environment
+        type: choice
+        required: true
+        default: demo
+        options: [demo, staging, production]
+      accept_paid:
+        description: Approve paid App Service, SQL and monitoring for staging or production
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -9,98 +26,383 @@ on:
       - ".editorconfig"
 
 env:
-  DOTNET_VERSION: "10.0.x"
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 permissions:
-  id-token: write
-  contents: write
+  contents: read
+
+concurrency:
+  group: movies-${{ github.event_name == 'workflow_dispatch' && 'release' || github.run_id }}
+  queue: max
+  cancel-in-progress: false
 
 jobs:
-  build-test-deploy:
+  build:
+    name: Validate, test and package API
+    if: github.event_name != 'workflow_dispatch'
+    concurrency:
+      group: movies-build-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-
-    services:
-      azurite:
-        image: mcr.microsoft.com/azure-storage/azurite
-        ports:
-          - 10000:10000 # Blob service
-          - 10001:10001 # Queue service
-          - 10002:10002 # Table service
-        options: >-
-          --env AZURITE_ACCOUNTS=devstoreaccount1:MDFKRjVWOVRNSDBQWEhKOUtIVDBCUjYzM0Y=
-
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint GitHub Actions workflows
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL -o "$archive" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+      - name: Compile and lint Bicep without Azure credentials
+        env:
+          API_CLIENT_ID: 11111111-1111-1111-1111-111111111111
+          BOOTSTRAP_OBJECT_ID: 22222222-2222-2222-2222-222222222222
+          ALERT_EMAIL: oncall@example.org
+        run: |
+          az bicep build --file infra/main.bicep --stdout | jq -e '.resources | length > 0'
+          for target in demo staging production; do
+            az bicep build-params --file "infra/$target.bicepparam" --stdout |
+              jq -e --arg target "$target" '(.parametersJson | fromjson).parameters.target.value.name == $target'
+          done
+        shell: bash
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 #v6.0.0
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
 
       - name: Run .NET Restore
-        run: dotnet restore
+        run: dotnet restore --locked-mode
 
       - name: Run .NET Build
         run: dotnet build --configuration Release --no-restore
 
       - name: Run .NET Test
-        env:
-          StorageConnectionString: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=MDFKRjVWOVRNSDBQWEhKOUtIVDBCUjYzM0Y=;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;
-        run: dotnet test --configuration Release --no-build --no-restore --verbosity minimal
+        id: tests
+        run: |
+          dotnet test --configuration Release --no-build --results-directory "$RUNNER_TEMP/results" \
+            --report-xunit-trx --report-xunit-trx-filename tests.trx \
+            --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+
+      - name: Upload TRX and Cobertura reports
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test-results-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/results/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Summarize tests and coverage
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          results = Path(os.environ["RUNNER_TEMP"]) / "results"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              counts = ElementTree.parse(results / "tests.trx").find(".//{*}Counters").attrib
+              skipped = int(counts["total"]) - int(counts["executed"])
+              print(f"### Tests: {counts['passed']} passed, {counts['failed']} failed, {skipped} skipped", file=summary)
+              rates = ElementTree.parse(results / "coverage.cobertura.xml").getroot().attrib
+              print(f"Coverage: {float(rates['line-rate']):.1%} lines, {float(rates['branch-rate']):.1%} branches", file=summary)
+
+      - name: Require committed migration SQL
+        run: |
+          git ls-files --error-unmatch infra/migrations.sql && test -s infra/migrations.sql || {
+            echo "::error::Missing or empty infra/migrations.sql. Generate, review and commit it before release."
+            exit 1
+          }
+
+      - name: Compare checked-in SQL with the API migrations
+        run: dotnet run -c Release --file infra/CheckMigrations.cs
 
       - name: Run .NET Publish
-        run: dotnet publish --configuration Release --no-restore
+        run: |
+          dotnet publish src/MoviesApi -c Release --no-build -o publish
+          mkdir release
+          (cd publish && zip -qr ../release/api.zip .)
+          cp infra/migrations.sql release/
 
-      - name: Upload app artifact
+      - name: Upload matching API and SQL
+        id: package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
-          name: app
-          path: ./src/MoviesApi/bin/Release/net10.0/publish
+          name: release-${{ github.sha }}
+          path: release/
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
 
-      - name: Generate SBOM
+      - name: Record release candidate
+        if: github.event_name == 'push'
         run: |
-          curl -Lo $RUNNER_TEMP/sbom-tool https://github.com/microsoft/sbom-tool/releases/latest/download/sbom-tool-linux-x64
-          chmod +x $RUNNER_TEMP/sbom-tool
-          $RUNNER_TEMP/sbom-tool generate -b . -bc . -pn ${{ github.repository }} -pv 1.0.0 -ps ${{ github.repository_owner }} -nsb https://sbom.mycompany.com -V Information
+          echo "### Release artifact ID: ${{ steps.package.outputs.artifact-id }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA. Promote only after this run succeeds." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate SBOM for the packaged application
+        run: |
+          tool="$RUNNER_TEMP/sbom-tool"
+          curl -fsSL -o "$tool" https://github.com/microsoft/sbom-tool/releases/download/v4.1.5/sbom-tool-linux-x64
+          echo "bf5d4f99bc98c119d549d08fc02ae92598a7a42772f17317c01031a92632e05b  $tool" | sha256sum --check -
+          chmod +x "$tool"
+          "$tool" generate -b publish -bc src/MoviesApi -pn "$GITHUB_REPOSITORY" \
+            -pv "$GITHUB_SHA" -ps "$GITHUB_REPOSITORY_OWNER" -nsb "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 
       - name: Upload SBOM artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
-          name: sbom
-          path: _manifest/spdx_2.2
+          name: sbom-${{ github.sha }}
+          path: publish/_manifest/spdx_2.2
+          retention-days: 30
+          if-no-files-found: error
 
+  sbom:
+    name: Submit dependency inventory
+    timeout-minutes: 10
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 #v5
+        with:
+          name: sbom-${{ github.sha }}
+          path: _manifest/spdx_2.2
       - name: Send SBOM to GitHub dependency submission API
         uses: advanced-security/spdx-dependency-submission-action@b009efcf8b9d562a4569d2028c276522232e631f #v0.4.0
         with:
           filePath: "_manifest/spdx_2.2/"
 
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 #v3.1.0
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Provision Azure infrastructure using Pulumi
-        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d #v7.0.0
-        id: pulumi
-        with:
-          command: up
-          stack-name: dev
-          work-dir: ./infra/MoviesApi.Infra
+  select:
+    name: Verify release candidate and billing
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      run_id: ${{ steps.source.outputs.run_id }}
+    steps:
+      - id: source
+        shell: bash
         env:
-          ARM_USE_OIDC: true
-          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          TARGET: ${{ inputs.target }}
+          PAID: ${{ inputs.accept_paid }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main && "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || {
+            echo "::error::Dispatch on main with a numeric release artifact ID"; exit 1;
+          }
+          case "$TARGET:$PAID" in
+            demo:false|staging:true|production:true) ;;
+            *) echo "::error::Select demo without billing or explicitly approve a paid target"; exit 1 ;;
+          esac
+          api="repos/$GITHUB_REPOSITORY/actions"
+          artifact=$(gh api "$api/artifacts/$ARTIFACT_ID")
+          run_id=$(jq -er '.workflow_run.id' <<< "$artifact")
+          run=$(gh api "$api/runs/$run_id")
+          sha=$(jq -er '.head_sha' <<< "$run")
+          jq -e '.path == ".github/workflows/pipeline.yml" and .event == "push" and
+            .head_branch == "main" and .conclusion == "success" and
+            .head_repository.id == .repository.id' <<< "$run" || {
+            echo "::error::Expected a successful main push from this pipeline"; exit 1;
+          }
+          jq -e --arg sha "$sha" '.expired == false and .name == ("release-" + $sha)' <<< "$artifact" || {
+            echo "::error::Expected an unexpired API and SQL release artifact"; exit 1;
+          }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "### $TARGET: artifact $ARTIFACT_ID from [$sha]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Deploy code to Azure App Service
-        uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 #v3.0.8
+  provision:
+    name: Provision ${{ inputs.target }} infrastructure
+    needs: select
+    timeout-minutes: 45
+    environment: ${{ inputs.target == 'demo' && 'movies-infra' || format('movies-{0}-infra', inputs.target) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      resources: ${{ steps.arm.outputs.resources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          app-name: ${{ steps.pulumi.outputs.AppName }}
-          package: ./src/MoviesApi/bin/Release/net10.0/publish
+          ref: ${{ needs.select.outputs.sha }}
+          persist-credentials: false
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.INFRA_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - id: arm
+        env:
+          TARGET: ${{ inputs.target }}
+          SUBSCRIPTION: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          RG: ${{ vars.MOVIES_RESOURCE_GROUP }}
+          API_CLIENT_ID: ${{ vars.API_CLIENT_ID }}
+          BOOTSTRAP_OBJECT_ID: ${{ vars.BOOTSTRAP_OBJECT_ID }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          az group show -n "$RG" | jq -e --arg target "$TARGET" --arg id "/subscriptions/$SUBSCRIPTION/resourceGroups/$RG" '
+            (.id | ascii_downcase) == ($id | ascii_downcase) and .tags.environment == $target' || {
+            echo "::error::Resource group ID or environment tag mismatch"; exit 1;
+          }
+          if [[ "$TARGET" != demo ]]; then
+            [[ "$ALERT_EMAIL" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || {
+              echo "::error::Set ALERT_EMAIL to the on-call address"; exit 1;
+            }
+          fi
+          params="infra/$TARGET.bicepparam"
+          az deployment group validate -g "$RG" -p "$params" -o none
+          resources=$(az deployment group create -g "$RG" -p "$params" --query properties.outputs -o json | jq -ce 'map_values(.value)')
+          server=$(jq -er .serverName <<< "$resources")
+          az sql db show -g "$RG" -s "$server" -n movies | jq -e --arg target "$TARGET" '
+            if $target == "demo" then .useFreeLimit and .freeLimitExhaustionBehavior == "AutoPause"
+            else (.useFreeLimit != true and .autoPauseDelay == -1) end' || {
+            echo "::error::SQL billing settings not verified; stop and inspect billing"; exit 1;
+          }
+          if [[ $TARGET == demo ]]; then
+            SQL_SERVER="$server" APP_IPS=$(jq -er .outboundIps <<< "$resources") bash infra/demo-firewall.sh app
+            echo "Demo SQL firewall synced for $server. On first deployment rerun bootstrap.sh demo before release approval." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Review SQL firewall for $server: $(jq -r .outboundIps <<< "$resources") plus runner IPv4" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "resources=$resources" >> "$GITHUB_OUTPUT"
+        shell: bash
 
-      - run: az logout
+  release:
+    name: Migrate, deploy and verify ${{ inputs.target }}
+    needs: [select, provision]
+    environment: ${{ inputs.target == 'demo' && 'movies-release' || format('movies-{0}-release', inputs.target) }}
+    runs-on: ${{ fromJSON(inputs.target == 'demo' && '["ubuntu-latest"]' || format('["self-hosted","linux","x64","movies-{0}-deploy"]', inputs.target)) }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      TARGET: ${{ inputs.target }}
+      RG: ${{ vars.MOVIES_RESOURCE_GROUP }}
+      SQL_SERVER: ${{ fromJSON(needs.provision.outputs.resources).serverName }}
+      SQL_HOST: ${{ fromJSON(needs.provision.outputs.resources).sqlHost }}
+      RUNTIME_ID: ${{ fromJSON(needs.provision.outputs.resources).runtimeId }}
+      MIGRATION_CLIENT_ID: ${{ vars.MIGRATION_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.select.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 #v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.select.outputs.run_id }}
+          artifact-ids: ${{ inputs.artifact_id }}
+          merge-multiple: true
+          path: release
+      - name: Verify release files before login
+        shell: bash
+        env:
+          RESOURCES: ${{ needs.provision.outputs.resources }}
+          EXPECTED_GROUP: /subscriptions/${{ vars.AZURE_SUBSCRIPTION_ID }}/resourceGroups/${{ vars.MOVIES_RESOURCE_GROUP }}
+          API_CLIENT_ID: ${{ vars.API_CLIENT_ID }}
+        run: |
+          jq -e --arg target "$TARGET" --arg group "$EXPECTED_GROUP" --arg api "$API_CLIENT_ID" '
+            .deployedTarget == $target and .audience == $api and
+            (.groupId | ascii_downcase) == ($group | ascii_downcase)' <<< "$RESOURCES"
+          test -s release/api.zip
+          test -s release/migrations.sql
+          cmp infra/migrations.sql release/migrations.sql
+      - name: Install SQL tooling on hosted runner
+        if: inputs.target == 'demo'
+        shell: pwsh
+        run: Install-Module SqlServer -MinimumVersion 22.0.0 -Repository PSGallery -Scope CurrentUser -Force -ErrorAction Stop
+      - name: Sign in for demo SQL firewall
+        if: inputs.target == 'demo'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.WEB_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Allow this runner on demo SQL
+        id: firewall
+        if: inputs.target == 'demo'
+        run: bash infra/demo-firewall.sh open
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.BOOTSTRAP_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Bootstrap contained identities
+        shell: pwsh
+        run: ./infra/database.ps1 bootstrap
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.MIGRATION_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Apply approved SQL
+        shell: pwsh
+        run: ./infra/database.ps1 migrate
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.BOOTSTRAP_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Grant runtime access to migrated tables
+        shell: pwsh
+        run: ./infra/database.ps1 grant
+      - name: Sign in for web deployment and demo firewall cleanup
+        id: weblogin
+        if: always() && (success() || (inputs.target == 'demo' && steps.firewall.outcome != 'skipped' && steps.firewall.outcome != ''))
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.WEB_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Remove and verify demo runner firewall rule
+        if: always() && inputs.target == 'demo' && steps.weblogin.outcome == 'success'
+        run: bash infra/demo-firewall.sh close
+      - uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383
+        with:
+          app-name: ${{ fromJSON(needs.provision.outputs.resources).appName }}
+          package: release/api.zip
+      - name: Verify Easy Auth, liveness and SQL readiness
+        shell: bash
+        env:
+          URL: ${{ fromJSON(needs.provision.outputs.resources).appUrl }}
+          API_CLIENT_ID: ${{ vars.API_CLIENT_ID }}
+        run: |
+          token=$(az account get-access-token --scope "api://$API_CLIENT_ID/.default" --query accessToken -o tsv)
+          echo "::add-mask::$token"
+          check_status() {
+            local caller=$1 expected=$2 status
+            shift 2
+            status=$(curl -sS --max-time 45 --retry 5 --retry-delay 10 --retry-max-time 120 \
+              --retry-connrefused "$@" -o /dev/null -w '%{http_code}' "$endpoint") || {
+              echo "::error::$caller /health/$route request failed (curl exit $?)"; exit 1;
+            }
+            if [[ "$status" != "$expected" ]]; then
+              echo "::error::$caller /health/$route expected HTTP $expected, received HTTP $status"
+              exit 1
+            fi
+          }
+          for route in live ready; do
+            endpoint="$URL/health/$route"
+            check_status Anonymous 401
+            check_status Authenticated 200 -H "Authorization: Bearer $token"
+          done
+          echo "### $URL: liveness, SQL readiness and Easy Auth passed" >> "$GITHUB_STEP_SUMMARY"

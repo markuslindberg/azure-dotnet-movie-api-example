@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/pipeline.yml:
+    # actionlint 1.7.12 predates GitHub's concurrency.queue support.
+    ignore:
+      - '^unexpected key "queue" for "concurrency" section\.'
