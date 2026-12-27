@@ -12,6 +12,8 @@ Older commits and forks are not actively maintained by this project.
 [Dependabot](.github/dependabot.yml) checks NuGet and GitHub Actions weekly
 for routine updates. Security updates are enabled separately in GitHub and
 do not wait for that schedule.
+Dependabot groups CodeQL actions separately for routine and security updates.
+Keep `init` and `analyze` pinned to the same release when reviewing either group.
 
 Only verified Dependabot PRs in the `nuget-security-patches` security group
 with a patch-level update qualify for [automatic squash merge](.github/workflows/dependabot-auto-merge.yml).
