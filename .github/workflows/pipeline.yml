@@ -243,7 +243,7 @@ jobs:
         with:
           ref: ${{ needs.select.outputs.sha }}
           persist-credentials: false
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
         with:
           client-id: ${{ vars.INFRA_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -332,7 +332,7 @@ jobs:
         run: Install-Module SqlServer -MinimumVersion 22.0.0 -Repository PSGallery -Scope CurrentUser -Force -ErrorAction Stop
       - name: Sign in for demo SQL firewall
         if: inputs.target == 'demo'
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
         with:
           client-id: ${{ vars.WEB_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -341,7 +341,7 @@ jobs:
         id: firewall
         if: inputs.target == 'demo'
         run: bash infra/demo-firewall.sh open
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
         with:
           client-id: ${{ vars.BOOTSTRAP_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -349,7 +349,7 @@ jobs:
       - name: Bootstrap contained identities
         shell: pwsh
         run: ./infra/database.ps1 bootstrap
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
         with:
           client-id: ${{ vars.MIGRATION_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -357,7 +357,7 @@ jobs:
       - name: Apply approved SQL
         shell: pwsh
         run: ./infra/database.ps1 migrate
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
         with:
           client-id: ${{ vars.BOOTSTRAP_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -368,7 +368,7 @@ jobs:
       - name: Sign in for web deployment and demo firewall cleanup
         id: weblogin
         if: always() && (success() || (inputs.target == 'demo' && steps.firewall.outcome != 'skipped' && steps.firewall.outcome != ''))
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
         with:
           client-id: ${{ vars.WEB_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
