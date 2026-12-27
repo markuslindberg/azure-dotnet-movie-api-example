@@ -490,5 +490,8 @@ __azurite_db_queue_extent__.json
 __blobstorage__
 __queuestorage__
 
+# Local Azure SQL credentials
+/.env
+
 # VerifyTests
 *.received.*
